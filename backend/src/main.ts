@@ -13,7 +13,7 @@ async function bootstrap() {
   app.enableCors({
   origin: [
     'http://localhost:5173',             // local dev
-    'https://softmariyam.vercel.app',    // live frontend
+    'https://washpark-sable.vercel.app',    // live frontend
   ],
   methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
   credentials: true,
