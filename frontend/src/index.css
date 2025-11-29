@@ -1,0 +1,25 @@
+/* src/index.css */
+@import "tailwindcss";
+
+/* Branding colors – bg-brand, hover:bg-brand-dark ইত্যাদি */
+@theme {
+  --color-brand: #22c55e;
+  --color-brand-dark: #16a34a;
+}
+
+/* Global layout helpers */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Reusable card */
+.card {
+  @apply rounded-2xl border border-slate-200 bg-white shadow-sm
+    dark:border-slate-800 dark:bg-slate-900;
+}

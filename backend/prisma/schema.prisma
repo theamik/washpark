@@ -1,0 +1,237 @@
+// backend/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------ Enums ------------
+
+enum RoleScope {
+  GLOBAL // যেমন SUPER_ADMIN
+  COMPANY // company level role
+  BRANCH // branch level role
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum NotificationType {
+  SUBSCRIPTION_EXPIRE_SOON
+  SUBSCRIPTION_EXPIRED
+}
+
+// ------------ Core Auth Models ------------
+
+model User {
+  id       Int     @id @default(autoincrement())
+  name     String
+  email    String  @unique
+  password String
+  isActive Boolean @default(true)
+
+  // future: createdAt, updatedAt etc.
+  assignments   UserAssignment[]
+  notifications Notification[]
+
+  // কে কোন company subscription create করেছে
+  subscriptionsCreated CompanySubscription[] @relation("UserCreatedSubscriptions")
+
+  /// 👇 নতুন: user যে সব subscription payment তৈরি করেছে
+  subscriptionPayments SubscriptionPayment[]
+}
+
+model Company {
+  id      Int     @id @default(autoincrement())
+  name    String
+  code    String  @unique
+  title   String?
+  logoUrl String?
+  address String?
+  mobile  String?
+  phone   String?
+  email   String?
+  website String?
+
+  branches    Branch[]
+  assignments UserAssignment[]
+
+  isActive           Boolean               @default(true)
+  subscriptionStatus SubscriptionStatus    @default(ACTIVE)
+  subscriptions      CompanySubscription[]
+  notifications      Notification[]
+
+  // 🔹 Ledger
+  subscriptionInvoices SubscriptionInvoice[]
+  subscriptionPayments SubscriptionPayment[]
+}
+
+model Branch {
+  id   Int    @id @default(autoincrement())
+  name String
+  code String
+
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int
+
+  // Branch specific contact info
+  address String?
+  mobile  String?
+  phone   String?
+  email   String?
+  logoUrl String?
+
+  isActive Boolean @default(true) // 👈 নতুন
+
+  assignments UserAssignment[]
+}
+
+model Role {
+  id       Int       @id @default(autoincrement())
+  code     String    @unique // e.g. "SUPER_ADMIN", "HOTEL_ADMIN"
+  name     String
+  scope    RoleScope
+  isSystem Boolean   @default(false) // true হলে super_admin ছাড়া কেউ change করবে না
+
+  assignments UserAssignment[]
+}
+
+model UserAssignment {
+  id Int @id @default(autoincrement())
+
+  user   User @relation(fields: [userId], references: [id])
+  userId Int
+
+  role   Role @relation(fields: [roleId], references: [id])
+  roleId Int
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId Int?
+
+  branch   Branch? @relation(fields: [branchId], references: [id])
+  branchId Int?
+
+  // উদাহরণ:
+  // SUPER_ADMIN -> companyId = null, branchId = null
+}
+
+// ------------ Subscription Models ------------
+
+model SubscriptionPlan {
+  id             Int     @id @default(autoincrement())
+  code           String  @unique // BASIC_MONTHLY, PRO_YEARLY etc.
+  name           String
+  description    String?
+  durationDays   Int // 30, 365 etc.
+  pricePerPeriod Int // smallest unit (e.g. BDT)
+  isActive       Boolean @default(true)
+
+  subscriptions CompanySubscription[]
+}
+
+model CompanySubscription {
+  id Int @id @default(autoincrement())
+
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int
+
+  plan   SubscriptionPlan @relation(fields: [planId], references: [id])
+  planId Int
+
+  startDate DateTime
+  endDate   DateTime
+  status    SubscriptionStatus @default(ACTIVE)
+
+  createdBy       User? @relation("UserCreatedSubscriptions", fields: [createdByUserId], references: [id])
+  createdByUserId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invoices SubscriptionInvoice[]
+}
+
+// ------------ Notification Model ------------
+
+model Notification {
+  id Int @id @default(autoincrement())
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId Int?
+
+  user   User? @relation(fields: [userId], references: [id])
+  userId Int?
+
+  type    NotificationType
+  title   String
+  message String
+
+  isRead    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+}
+
+enum SubscriptionInvoiceStatus {
+  DUE
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK
+  MOBILE
+  OTHER
+}
+
+model SubscriptionInvoice {
+  id Int @id @default(autoincrement())
+
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int
+
+  // কোন subscription period এর জন্য invoice
+  subscription   CompanySubscription? @relation(fields: [subscriptionId], references: [id])
+  subscriptionId Int?
+
+  periodStart DateTime
+  periodEnd   DateTime
+
+  amount Int // মোট বিল
+  paid   Int                       @default(0) // মোট পরিশোধ
+  status SubscriptionInvoiceStatus @default(DUE)
+  note   String?
+
+  payments SubscriptionPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SubscriptionPayment {
+  id Int @id @default(autoincrement())
+
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId Int
+
+  invoice   SubscriptionInvoice @relation(fields: [invoiceId], references: [id])
+  invoiceId Int
+
+  amount    Int
+  method    PaymentMethod
+  reference String? // cash memo / bank ref / transaction id
+  paidAt    DateTime      @default(now())
+
+  createdBy       User? @relation(fields: [createdByUserId], references: [id])
+  createdByUserId Int?
+
+  createdAt DateTime @default(now())
+}
